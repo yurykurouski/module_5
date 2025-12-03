@@ -5,6 +5,7 @@ async function main() {
     const { viem } = await hre.network.connect();
 
     const [deployer] = await viem.getWalletClients();
+    const publicClient = await viem.getPublicClient();
 
     // 1. Deploy V1
     const myTokenV1Impl = await viem.deployContract("MyTokenV1");
@@ -25,16 +26,21 @@ async function main() {
     const myTokenV1 = await viem.getContractAt("MyTokenV1", proxy.address);
 
     const balanceBefore = await myTokenV1.read.balanceOf([deployer.account.address]);
+    console.log("Initial Balance (V1):", balanceBefore.toString());
 
     // transfer to a random address to test state persistence
     const randomAddress = "0x1234567890123456789012345678901234567890";
-    await myTokenV1.write.transfer([randomAddress, parseEther("50")]);
+    const transferTxHash = await myTokenV1.write.transfer([randomAddress, parseEther("50")]);
+    await publicClient.waitForTransactionReceipt({ hash: transferTxHash });
 
     // 3. Deploy V2
     const myTokenV2Impl = await viem.deployContract("MyTokenV2");
 
     // 4. Upgrade Proxy
-    await myTokenV1.write.upgradeToAndCall([myTokenV2Impl.address, "0x"]);
+    const upgradeTxHash = await myTokenV1.write.upgradeToAndCall([myTokenV2Impl.address, "0x"]);
+
+    await publicClient.waitForTransactionReceipt({ hash: upgradeTxHash });
+    console.log("Upgrade confirmed!");
 
     // 5. Verify V2
     const myTokenV2 = await viem.getContractAt("MyTokenV2", proxy.address);
